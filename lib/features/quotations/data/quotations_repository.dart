@@ -75,6 +75,10 @@ class QuotationsRepository implements QuotationsRepositoryContract {
         .select(
           'id, name, sku, barcode, description, price, tax_rate, stock, '
           'is_active, is_tax_exempt, price_includes_tax, '
+          // Precios por tipo (Revendedor, Por mayor…), como en el POS.
+          'price_tier_1, price_tier_2, price_tier_3, price_tier_4, '
+          'price_tier_5, price_tier_6, price_tier_7, price_tier_8, '
+          'price_tier_9, price_tier_10, '
           // Empaques (migración 86) y precios de caja por tipo, para poder
           // cotizar por caja igual que en el punto de venta.
           'units_per_pack, packs_per_box, unit_label, pack_label, box_label, '

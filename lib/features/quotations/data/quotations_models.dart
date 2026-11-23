@@ -163,6 +163,7 @@ class QuoteCatalogProduct {
     this.packaging = ProductPackaging.none,
     this.isTaxExempt = false,
     this.priceIncludesTax = false,
+    this.tierPrices = const {},
   });
 
   final String id;
@@ -171,6 +172,32 @@ class QuoteCatalogProduct {
   final String? barcode;
   final String? description;
   final double price;
+
+  /// Precios por tipo ('tier_1'..'tier_10' → `products.price_tier_N`). Solo
+  /// trae los que el producto tiene puestos; los demás cobran el Detalle.
+  final Map<String, double> tierPrices;
+
+  /// Tipos de precio en el orden en que se buscan: Detalle y luego los tiers.
+  static const List<String> priceTierKeys = [
+    'retail',
+    'tier_1', 'tier_2', 'tier_3', 'tier_4', 'tier_5',
+    'tier_6', 'tier_7', 'tier_8', 'tier_9', 'tier_10',
+  ];
+
+  /// Precio unitario para un tipo de precio: el del tier si el producto lo
+  /// tiene, si no el Detalle. Igual que `SalesProduct.priceFor` del POS.
+  double priceFor(String? tier) => tierPrices[tier] ?? price;
+
+  /// Tipo de precio que da [unitPrice]: Detalle primero, luego los tiers. Si
+  /// ninguno coincide (precio escrito a mano), Detalle: la línea se ve como
+  /// "Personalizado", igual que al editar una venta.
+  String priceTierMatching(double unitPrice) {
+    for (final tier in priceTierKeys) {
+      if ((priceFor(tier) - unitPrice).abs() < 0.005) return tier;
+    }
+    return 'retail';
+  }
+
   final double taxRate;
   final double stock;
   final bool isActive;
@@ -202,6 +229,11 @@ class QuoteCatalogProduct {
       packaging: ProductPackaging.fromMap(map),
       isTaxExempt: map['is_tax_exempt'] == true,
       priceIncludesTax: map['price_includes_tax'] == true,
+      tierPrices: {
+        for (var i = 1; i <= 10; i++)
+          if (map['price_tier_$i'] != null)
+            'tier_$i': _toDouble(map['price_tier_$i']),
+      },
     );
   }
 }
@@ -246,7 +278,8 @@ class QuoteDraftLine {
     this.discountPct = 0,
     this.uom = PackagingUom.unit,
     this.presentationPriceOverride,
-  }) : unitPrice = unitPrice ?? product.price;
+    this.priceTier = 'retail',
+  }) : unitPrice = unitPrice ?? product.priceFor(priceTier);
 
   final QuoteCatalogProduct product;
 
@@ -265,6 +298,12 @@ class QuoteDraftLine {
   /// Precio escrito a mano para la presentación. Manda sobre el configurado.
   final double? presentationPriceOverride;
 
+  /// Tipo de precio de la línea: 'retail' (Detalle) o 'tier_1'..'tier_10'
+  /// (Revendedor, Por mayor…), como en el carrito del POS. No se guarda en la
+  /// base: al abrir la cotización se deduce del precio
+  /// ([QuoteCatalogProduct.priceTierMatching]).
+  final String priceTier;
+
   bool get isPresentation => uom != PackagingUom.unit;
 
   /// Unidades base que representa UNA presentación (1 caja = 20 paquetes).
@@ -273,10 +312,23 @@ class QuoteDraftLine {
   /// Nombre de la presentación para la factura ("Caja").
   String get unitName => product.packaging.labelFor(uom);
 
-  /// Precio de UNA presentación: el propio de la caja si está configurado.
+  /// Precio de UNA presentación: el propio de la caja si está configurado
+  /// (el del paquete puede variar por tipo de precio).
   double get presentationPrice =>
       presentationPriceOverride ??
-      product.packaging.priceFor(uom, unitPrice);
+      product.packaging.priceFor(uom, unitPrice, tier: priceTier);
+
+  /// Precio de UNA presentación según el tipo de precio, sin lo escrito a mano.
+  double get tierPresentationPrice => product.packaging.priceFor(
+        uom,
+        product.priceFor(priceTier),
+        tier: priceTier,
+      );
+
+  /// El precio se escribió a mano y ya no es el de su tipo de precio: la
+  /// línea se muestra como "Personalizado", igual que en el POS.
+  bool get isCustomPrice =>
+      (presentationPrice - tierPresentationPrice).abs() > 0.005;
 
   /// Cantidad en unidades base: es la que viaja a la base y la que descuenta
   /// inventario al convertir la cotización en venta.
@@ -313,6 +365,7 @@ class QuoteDraftLine {
     PackagingUom? uom,
     double? presentationPriceOverride,
     bool clearPresentationPrice = false,
+    String? priceTier,
   }) {
     return QuoteDraftLine(
       product: product ?? this.product,
@@ -323,6 +376,7 @@ class QuoteDraftLine {
       presentationPriceOverride: clearPresentationPrice
           ? null
           : (presentationPriceOverride ?? this.presentationPriceOverride),
+      priceTier: priceTier ?? this.priceTier,
     );
   }
 }

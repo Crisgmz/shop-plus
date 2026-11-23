@@ -8,6 +8,8 @@ import '../../../shared/formatters/formatters.dart';
 import '../../../shared/responsive/responsive_layout.dart';
 import '../../cash_register/presentation/cash_register_providers.dart';
 import '../../cobros/presentation/cobros_providers.dart';
+import '../../sales/presentation/cart_line_tile.dart'
+    show PriceTypeOption, priceTierLabel, priceTypeOptionsFor;
 import '../../sales/presentation/sales_providers.dart' show posDefaultReceiptTypeProvider;
 import '../../settings/presentation/app_settings_providers.dart';
 import '../data/quotations_models.dart';
@@ -188,6 +190,9 @@ class _QuotationCreatePageState extends ConsumerState<QuotationCreatePage> {
                 discountPct: discountPct,
                 uom: uom,
                 presentationPriceOverride: item.uomPrice,
+                // El tipo de precio no se guarda: se deduce del precio, como
+                // al editar una venta.
+                priceTier: product.priceTierMatching(item.unitPrice),
               );
             }),
           );
@@ -253,6 +258,21 @@ class _QuotationCreatePageState extends ConsumerState<QuotationCreatePage> {
       _items[index] = line.isPresentation
           ? line.copyWith(presentationPriceOverride: precio)
           : line.copyWith(unitPrice: precio);
+    });
+    _persistDraft();
+  }
+
+  /// Cambia el tipo de precio de una línea (Detalle, Revendedor…): toma el
+  /// precio del producto para ese tipo, igual que el carrito del POS.
+  void _setLinePriceTier(int index, String tier) {
+    if (!_canEditDocument) return;
+    setState(() {
+      final line = _items[index];
+      _items[index] = line.copyWith(
+        priceTier: tier,
+        unitPrice: line.product.priceFor(tier),
+        clearPresentationPrice: true,
+      );
     });
     _persistDraft();
   }
@@ -722,6 +742,8 @@ class _QuotationCreatePageState extends ConsumerState<QuotationCreatePage> {
   }
 
   Widget _buildDetailsPanel(AsyncValue<List<QuoteClientOption>> clientsAsync) {
+    final priceTypes =
+        ref.watch(appSettingsProvider).valueOrNull?.salePriceTypes ?? const [];
     return Card(
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -853,7 +875,10 @@ class _QuotationCreatePageState extends ConsumerState<QuotationCreatePage> {
                     itemBuilder: (context, index) => _QuoteLineTile(
                       key: ValueKey(_items[index].product.id),
                       item: _items[index],
+                      priceTypes: priceTypes,
                       readOnly: !_canEditDocument,
+                      onPriceTierChanged: (tier) =>
+                          _setLinePriceTier(index, tier),
                       onQuantityChanged: (value) =>
                           _setQuantity(index, value),
                       onRemove: () => _removeLine(index),
@@ -1175,7 +1200,107 @@ class _PresentationChip extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  money(packaging.priceFor(uom, item.unitPrice)),
+                  money(
+                    packaging.priceFor(uom, item.unitPrice, tier: item.priceTier),
+                  ),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppTokens.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      onSelected: onChanged,
+      child: chip,
+    );
+  }
+}
+
+/// Tipo de precio de la línea (Detalle, Revendedor…, o "Personalizado" si el
+/// precio se escribió a mano). Mismo criterio que el chip del punto de venta.
+class _PriceTypeChip extends StatelessWidget {
+  const _PriceTypeChip({
+    required this.options,
+    required this.selected,
+    required this.label,
+    required this.readOnly,
+    required this.onChanged,
+  });
+
+  final List<PriceTypeOption> options;
+  final String selected;
+  final String label;
+  final bool readOnly;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppTokens.card,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppTokens.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.sell_outlined,
+            size: 13,
+            color: AppTokens.textSecondary,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: AppTokens.textPrimary,
+            ),
+          ),
+          if (!readOnly)
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 14,
+              color: AppTokens.textSecondary,
+            ),
+        ],
+      ),
+    );
+
+    if (readOnly) return chip;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Tipo de precio',
+      position: PopupMenuPosition.under,
+      constraints: const BoxConstraints(minWidth: 220),
+      itemBuilder: (_) => [
+        for (final o in options)
+          PopupMenuItem<String>(
+            value: o.key,
+            height: 40,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    o.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: o.key == selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  money(o.price),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -1196,6 +1321,8 @@ class _QuoteLineTile extends StatefulWidget {
   const _QuoteLineTile({
     super.key,
     required this.item,
+    required this.priceTypes,
+    required this.onPriceTierChanged,
     required this.onQuantityChanged,
     required this.onRemove,
     required this.onPriceChanged,
@@ -1205,6 +1332,10 @@ class _QuoteLineTile extends StatefulWidget {
   });
 
   final QuoteDraftLine item;
+
+  /// `app_settings.sale_price_types`: nombres de los tipos de precio.
+  final List<dynamic> priceTypes;
+  final ValueChanged<String> onPriceTierChanged;
   final ValueChanged<double> onQuantityChanged;
   final VoidCallback onRemove;
   final ValueChanged<double> onPriceChanged;
@@ -1264,6 +1395,17 @@ class _QuoteLineTileState extends State<_QuoteLineTile> {
     final item = widget.item;
     final packaging = item.product.packaging;
     final sku = item.product.sku;
+    // Tipos de precio de la línea, como en el carrito del POS. En una línea de
+    // caja cada tipo muestra lo que costaría la caja con ese tipo.
+    final priceOptions = [
+      for (final o
+          in priceTypeOptionsFor(item.product.priceFor, widget.priceTypes))
+        PriceTypeOption(
+          key: o.key,
+          label: o.label,
+          price: packaging.priceFor(item.uom, o.price, tier: o.key),
+        ),
+    ];
 
     return Container(
       margin: const EdgeInsets.only(bottom: AppTokens.s8),
@@ -1324,12 +1466,29 @@ class _QuoteLineTileState extends State<_QuoteLineTile> {
                 ),
             ],
           ),
-          if (packaging.hasPacks) ...[
+          if (priceOptions.length > 1 || packaging.hasPacks) ...[
             const SizedBox(height: AppTokens.s8),
-            _PresentationChip(
-              item: item,
-              readOnly: widget.readOnly,
-              onChanged: widget.onUomChanged,
+            Wrap(
+              spacing: AppTokens.s8,
+              runSpacing: AppTokens.s8,
+              children: [
+                if (priceOptions.length > 1)
+                  _PriceTypeChip(
+                    options: priceOptions,
+                    selected: item.priceTier,
+                    label: item.isCustomPrice
+                        ? 'Personalizado'
+                        : priceTierLabel(item.priceTier, widget.priceTypes),
+                    readOnly: widget.readOnly,
+                    onChanged: widget.onPriceTierChanged,
+                  ),
+                if (packaging.hasPacks)
+                  _PresentationChip(
+                    item: item,
+                    readOnly: widget.readOnly,
+                    onChanged: widget.onUomChanged,
+                  ),
+              ],
             ),
           ],
           const SizedBox(height: AppTokens.s8),

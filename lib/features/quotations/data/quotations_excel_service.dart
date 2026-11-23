@@ -47,23 +47,31 @@ class QuotationsExcelService {
     }
   }
 
+  /// Los números van como celda numérica, no como texto: así el Excel suma
+  /// "Monto Total" (y "Días Restantes") sin convertir nada.
   void _writeQuoteRow(Sheet sheet, int row, QuoteListItem q) {
-    final values = <String, String>{
-      'Código': q.code,
-      'Cliente': q.clientName,
-      'Estado': q.effectiveStatus.label,
-      'Fecha Emisión': q.createdAt.toIso8601String().split('T').first,
-      'Vigente Hasta': q.validUntil.toIso8601String().split('T').first,
-      'Días Restantes': q.daysRemaining.toString(),
-      'Monto Total': q.total.toStringAsFixed(2),
-      'Resumen': q.summary,
+    final values = <String, CellValue>{
+      'Código': TextCellValue(q.code),
+      'Cliente': TextCellValue(q.clientName),
+      'Estado': TextCellValue(q.effectiveStatus.label),
+      'Fecha Emisión':
+          TextCellValue(q.createdAt.toIso8601String().split('T').first),
+      'Vigente Hasta':
+          TextCellValue(q.validUntil.toIso8601String().split('T').first),
+      'Días Restantes': IntCellValue(q.daysRemaining),
+      'Monto Total': DoubleCellValue(q.total),
+      'Resumen': TextCellValue(q.summary),
     };
 
     for (var i = 0; i < _quoteHeaders.length; i++) {
+      final header = _quoteHeaders[i];
       final cell = sheet.cell(
         CellIndex.indexByColumnRow(columnIndex: i, rowIndex: row),
       );
-      cell.value = TextCellValue(values[_quoteHeaders[i]] ?? '');
+      cell.value = values[header] ?? TextCellValue('');
+      if (header == 'Monto Total') {
+        cell.cellStyle = CellStyle(numberFormat: NumFormat.standard_4);
+      }
     }
   }
 }

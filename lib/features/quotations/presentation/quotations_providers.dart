@@ -80,6 +80,7 @@ String _encodeQuotationDraft(QuotationDraft d) => jsonEncode({
             'unitPrice': it.unitPrice,
             'discountPct': it.discountPct,
             'presentationPrice': it.presentationPriceOverride,
+            'priceTier': it.priceTier,
           },
       ],
     });
@@ -101,6 +102,7 @@ QuotationDraft? _decodeQuotationDraft(String? raw) {
             uom: PackagingUom.fromDb(e['uom']?.toString()),
             presentationPriceOverride:
                 (e['presentationPrice'] as num?)?.toDouble(),
+            priceTier: e['priceTier']?.toString() ?? 'retail',
           ),
     ];
     final statusName = map['status']?.toString();
@@ -134,6 +136,12 @@ Map<String, dynamic> _quoteProductToJson(QuoteCatalogProduct p) => {
       'tax_rate': p.taxRate,
       'stock': p.stock,
       'is_active': p.isActive,
+      // Sin esto, al volver del borrador un exento o un precio con ITBIS
+      // incluido se calculaban como gravados por encima.
+      'is_tax_exempt': p.isTaxExempt,
+      'price_includes_tax': p.priceIncludesTax,
+      // Precios por tipo: el selector de la línea los necesita.
+      for (final e in p.tierPrices.entries) 'price_${e.key}': e.value,
       // Empaque: sin esto, al volver del borrador la línea perdería la caja.
       ...p.packaging.toMap(),
     };

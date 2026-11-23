@@ -22,22 +22,23 @@ class PriceTypeOption {
   final double price;
 }
 
-/// Tipos de precio disponibles para [product], según los nombres configurados
-/// en `app_settings.sale_price_types`. Siempre incluye "Detalle" (precio base);
-/// cada tier solo aparece si tiene un nombre configurado.
+/// Tipos de precio disponibles para un producto, según los nombres
+/// configurados en `app_settings.sale_price_types`. Siempre incluye "Detalle"
+/// (precio base); cada tier solo aparece si tiene un nombre configurado.
+/// [priceFor] es el `priceFor` del producto: lo usan el POS y las cotizaciones.
 List<PriceTypeOption> priceTypeOptionsFor(
-  SalesProduct product,
+  double Function(String tier) priceFor,
   List<dynamic> priceTypes,
 ) {
   final options = <PriceTypeOption>[
-    PriceTypeOption(key: 'retail', label: 'Detalle', price: product.price),
+    PriceTypeOption(key: 'retail', label: 'Detalle', price: priceFor('retail')),
   ];
   for (var i = 0; i < priceTypes.length && i < 10; i++) {
     final name = priceTypes[i].toString().trim();
     if (name.isEmpty) continue;
     final key = 'tier_${i + 1}';
     options.add(
-      PriceTypeOption(key: key, label: name, price: product.priceFor(key)),
+      PriceTypeOption(key: key, label: name, price: priceFor(key)),
     );
   }
   return options;
@@ -228,7 +229,7 @@ class _CartLineTileState extends ConsumerState<CartLineTile> {
     // el selector si hay más de una opción configurada en Ajustes.
     final priceTypes =
         ref.watch(appSettingsProvider).valueOrNull?.salePriceTypes ?? const [];
-    final baseOptions = priceTypeOptionsFor(item.product, priceTypes);
+    final baseOptions = priceTypeOptionsFor(item.product.priceFor, priceTypes);
     // En una línea de caja, cada tipo de precio muestra lo que cobraría la
     // caja con ese tipo, no el precio del paquete.
     final priceOptions = item.isPresentation
