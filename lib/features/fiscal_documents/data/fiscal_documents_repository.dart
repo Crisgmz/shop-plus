@@ -88,10 +88,19 @@ class FiscalDocument {
   final String? lastError;
 
   bool get isVoided => voidedAt != null;
-  bool get isApproved => fiscalStatus == 'approved';
-  bool get isPending => fiscalStatus == 'pending';
 
   bool get isElectronic => ncf.startsWith('E');
+
+  /// Estado que se muestra y se filtra en Comprobantes: `voided`, `issued`
+  /// o `ecf_<ecf_status>`. fiscal_status solo pasa de 'pending' a 'voided'
+  /// (nada lo avanza), así que fuera de anulado manda el estado del e-CF;
+  /// sin él, el comprobante está emitido. [FiscalDocumentsRepository.fetchDocuments]
+  /// filtra con estas mismas claves.
+  String get displayStatus {
+    if (fiscalStatus == 'voided') return 'voided';
+    if (ecfStatus != null) return 'ecf_$ecfStatus';
+    return 'issued';
+  }
 
   /// Código e-CF DGII derivado del NCF: 'E31', 'E32', 'E44', 'E45'…
   String get ncfTypeCode => ncf.length >= 3 ? ncf.substring(0, 3) : ncf;
@@ -253,8 +262,15 @@ class FiscalDocumentsRepository {
         )
         .eq('branch_id', branchId);
 
-    if (statusFilter != null && statusFilter.isNotEmpty) {
-      query = query.eq('fiscal_status', statusFilter);
+    // Mismas claves que [FiscalDocument.displayStatus].
+    if (statusFilter == 'voided') {
+      query = query.eq('fiscal_status', 'voided');
+    } else if (statusFilter == 'issued') {
+      query = query.neq('fiscal_status', 'voided').isFilter('ecf_status', null);
+    } else if (statusFilter != null && statusFilter.startsWith('ecf_')) {
+      query = query
+          .neq('fiscal_status', 'voided')
+          .eq('ecf_status', statusFilter.substring('ecf_'.length));
     }
     if (receiptTypeFilter != null && receiptTypeFilter.isNotEmpty) {
       query = query.eq('receipt_type', receiptTypeFilter);

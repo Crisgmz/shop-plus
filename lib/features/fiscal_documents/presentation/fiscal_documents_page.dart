@@ -22,37 +22,26 @@ const _receiptLabels = <String, String>{
   'credit_note': 'Nota de Crédito',
 };
 
+/// Claves de [FiscalDocument.displayStatus]; el orden es el del filtro.
+/// Los `ecf_*` son el estado del documento electrónico (Alanube/DGII).
 const _statusLabels = <String, String>{
-  'pending': 'Pendiente',
-  'sent': 'Enviado',
-  'approved': 'Aprobado',
-  'rejected': 'Rechazado',
+  'issued': 'Emitido',
+  'ecf_pending': 'e-CF pendiente',
+  'ecf_sent': 'e-CF en proceso',
+  'ecf_accepted': 'e-CF aceptado',
+  'ecf_rejected': 'e-CF rechazado',
+  'ecf_uncertain': 'e-CF sin confirmar',
   'voided': 'Anulado',
 };
 
 const _statusColors = <String, Color>{
-  'pending': Color(0xFFF59E0B),
-  'sent': Color(0xFF3B82F6),
-  'approved': Color(0xFF22C55E),
-  'rejected': Color(0xFFEF4444),
-  'voided': Color(0xFF64748B),
-};
-
-/// Estados del documento electrónico (e-CF vía Alanube/DGII).
-const _ecfStatusLabels = <String, String>{
-  'pending': 'e-CF pendiente',
-  'sent': 'e-CF en proceso',
-  'accepted': 'e-CF aceptado',
-  'rejected': 'e-CF rechazado',
-  'uncertain': 'e-CF sin confirmar',
-};
-
-const _ecfStatusColors = <String, Color>{
-  'pending': Color(0xFFF59E0B),
-  'sent': Color(0xFF3B82F6),
-  'accepted': Color(0xFF22C55E),
-  'rejected': Color(0xFFEF4444),
-  'uncertain': AppTokens.warning,
+  'issued': AppTokens.success,
+  'ecf_pending': AppTokens.warning,
+  'ecf_sent': AppTokens.primary,
+  'ecf_accepted': AppTokens.success,
+  'ecf_rejected': AppTokens.destructive,
+  'ecf_uncertain': AppTokens.warning,
+  'voided': AppTokens.mutedForeground,
 };
 
 const _receiptTypes = <String>[
@@ -64,13 +53,36 @@ const _receiptTypes = <String>[
   'credit_note',
 ];
 
-const _statusOptions = <String>[
-  'pending',
-  'sent',
-  'approved',
-  'rejected',
-  'voided',
-];
+/// Etiqueta de estado (lista y detalle).
+class _StatusBadge extends StatelessWidget {
+  const _StatusBadge(this.status);
+
+  /// Clave de [FiscalDocument.displayStatus].
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _statusColors[status] ?? AppTokens.mutedForeground;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.s8,
+        vertical: 3,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppTokens.radiusS),
+      ),
+      child: Text(
+        _statusLabels[status] ?? status,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
 
 class FiscalDocumentsPage extends ConsumerWidget {
   const FiscalDocumentsPage({super.key});
@@ -227,10 +239,10 @@ class _StatusChip extends ConsumerWidget {
         borderRadius: BorderRadius.circular(AppTokens.radiusS),
         items: [
           const DropdownMenuItem(value: null, child: Text('Todos los estados')),
-          ..._statusOptions.map(
+          ..._statusLabels.entries.map(
             (status) => DropdownMenuItem(
-              value: status,
-              child: Text(_statusLabels[status] ?? status),
+              value: status.key,
+              child: Text(status.value),
             ),
           ),
         ],
@@ -278,9 +290,6 @@ class _DocsList extends ConsumerWidget {
   }
 
   DataRow _buildRow(BuildContext context, FiscalDocument doc, WidgetRef ref) {
-    final statusColor =
-        _statusColors[doc.fiscalStatus] ?? AppTokens.mutedForeground;
-    final statusLabel = _statusLabels[doc.fiscalStatus] ?? doc.fiscalStatus;
     final receiptLabel =
         _receiptLabels[doc.receiptType] ?? _pretty(doc.receiptType);
 
@@ -302,54 +311,7 @@ class _DocsList extends ConsumerWidget {
           ),
         ),
         DataCell(Text(receiptLabel, style: const TextStyle(fontSize: 13))),
-        DataCell(
-          Wrap(
-            spacing: 4,
-            runSpacing: 2,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.s8,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppTokens.radiusS),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: statusColor,
-                  ),
-                ),
-              ),
-              if (doc.isElectronic && doc.ecfStatus != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.s8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (_ecfStatusColors[doc.ecfStatus] ??
-                            AppTokens.mutedForeground)
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(AppTokens.radiusS),
-                  ),
-                  child: Text(
-                    _ecfStatusLabels[doc.ecfStatus] ?? doc.ecfStatus!,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _ecfStatusColors[doc.ecfStatus] ??
-                          AppTokens.mutedForeground,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        DataCell(_StatusBadge(doc.displayStatus)),
         DataCell(Text(
           doc.customerName ?? '—',
           style: const TextStyle(fontSize: 13),
@@ -410,7 +372,7 @@ class _FiscalDocDetailDialogState
           content: Text(
             status == null
                 ? 'Emisión disparada; el estado se actualizará en breve.'
-                : 'Estado e-CF: ${_ecfStatusLabels[status] ?? status}',
+                : 'Estado: ${_statusLabels['ecf_$status'] ?? status}',
           ),
         ),
       );
@@ -682,9 +644,6 @@ class _FiscalDocDetailDialogState
   @override
   Widget build(BuildContext context) {
     final doc = widget.doc;
-    final statusColor =
-        _statusColors[doc.fiscalStatus] ?? AppTokens.mutedForeground;
-    final statusLabel = _statusLabels[doc.fiscalStatus] ?? doc.fiscalStatus;
     final receiptLabel =
         _receiptLabels[doc.receiptType] ?? _pretty(doc.receiptType);
     final access = ref.watch(roleAccessProvider);
@@ -714,24 +673,7 @@ class _FiscalDocDetailDialogState
             ),
           ),
           const SizedBox(width: AppTokens.s8),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppTokens.s8,
-              vertical: 3,
-            ),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(AppTokens.radiusS),
-            ),
-            child: Text(
-              statusLabel,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: statusColor,
-              ),
-            ),
-          ),
+          _StatusBadge(doc.displayStatus),
         ],
       ),
       content: SizedBox(
@@ -798,9 +740,10 @@ class _FiscalDocDetailDialogState
                   rows: [
                     _DetailRow(
                       'Estado',
-                      _ecfStatusLabels[doc.ecfStatus] ??
-                          doc.ecfStatus ??
-                          'Sin emitir',
+                      doc.ecfStatus == null
+                          ? 'Sin emitir'
+                          : _statusLabels['ecf_${doc.ecfStatus}'] ??
+                              doc.ecfStatus!,
                     ),
                     if (doc.ecfTrackingNumber != null)
                       _DetailRow('Track ID', doc.ecfTrackingNumber!),
