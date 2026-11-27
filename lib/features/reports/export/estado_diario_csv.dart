@@ -10,10 +10,14 @@ String buildEstadoDiarioCsv(
   String esc(String v) =>
       v.contains(RegExp(r'[",;\n]')) ? '"${v.replaceAll('"', '""')}"' : v;
   String num2(double v) => v.toStringAsFixed(2);
+  // RNC / cedula como texto: sin esto Excel la toma como numero y una cedula
+  // 001-... pierde los ceros de adelante.
+  String doc(String? v) =>
+      (v ?? '').trim().isEmpty ? '' : esc('="${v!.trim()}"');
 
   final buf = StringBuffer()
-    ..writeln('Fecha,Venta,NCF,Cliente,Tipo comprobante,Subtotal,ITBIS,'
-        'Total,Estado');
+    ..writeln('Fecha,Venta,NCF,Cliente,RNC / Cedula,Tipo comprobante,'
+        'Subtotal,ITBIS,Total,Estado');
 
   var gSub = 0.0, gTax = 0.0, gTot = 0.0, gCount = 0;
 
@@ -29,6 +33,7 @@ String buildEstadoDiarioCsv(
         esc(r.saleNumber),
         esc((r.ncf ?? '').trim()),
         esc(r.clientName ?? 'Consumidor Final'),
+        doc(r.clientDocumentNumber),
         esc(r.receiptType),
         num2(r.subtotal),
         num2(r.taxAmount),
@@ -39,6 +44,7 @@ String buildEstadoDiarioCsv(
     // Corte del día.
     buf.writeln([
       esc('TOTAL ${formatDate(dia)}'),
+      '',
       '',
       '',
       '',
@@ -57,6 +63,7 @@ String buildEstadoDiarioCsv(
 
   buf.writeln([
     'TOTAL GENERAL',
+    '',
     '',
     '',
     '',

@@ -1010,7 +1010,7 @@ class ReportsRepository {
           'id, sale_number, sale_date, receipt_type, ncf, status, '
           'subtotal, tax_amount, total_amount, discount_amount, '
           'paid_amount, balance_due, cashier_id, cash_session_id, '
-          'clients(full_name)',
+          'clients(full_name, document_number)',
         )
         .eq('branch_id', branchId)
         .gte('sale_date', fromIso)
@@ -1983,6 +1983,7 @@ class SaleDetailRow {
     required this.profit,
     this.ncf,
     this.clientName,
+    this.clientDocumentNumber,
     this.cashierName,
     this.cashRegisterName,
   });
@@ -2006,6 +2007,9 @@ class SaleDetailRow {
       balanceDue: _toDouble(map['balance_due']),
       profit: _toDouble(map['profit']),
       clientName: clients is Map ? clients['full_name']?.toString() : null,
+      clientDocumentNumber: clients is Map
+          ? clients['document_number']?.toString()
+          : null,
       cashierName: profiles is Map ? profiles['full_name']?.toString() : null,
       cashRegisterName: map['cash_register_name']?.toString(),
     );
@@ -2025,6 +2029,10 @@ class SaleDetailRow {
   final double balanceDue;
   final double profit;
   final String? clientName;
+
+  /// RNC o cédula del cliente (`clients.document_number`). Null si la venta
+  /// no tiene cliente o el cliente no lo tiene cargado.
+  final String? clientDocumentNumber;
   final String? cashierName;
   final String? cashRegisterName;
 }

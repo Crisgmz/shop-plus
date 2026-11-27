@@ -9,6 +9,7 @@ void main() {
     required DateTime fecha,
     String? ncf,
     String? cliente,
+    String? rnc,
     double subtotal = 100,
     double itbis = 18,
     double total = 118,
@@ -30,6 +31,7 @@ void main() {
       profit: 0,
       ncf: ncf,
       clientName: cliente,
+      clientDocumentNumber: rnc,
     );
   }
 
@@ -116,6 +118,33 @@ void main() {
         ]),
       );
       expect(csv, contains('"Pérez, Juan S.R.L."'));
+    });
+
+    test('el RNC o cédula del cliente va como texto, sin perder ceros', () {
+      final csv = buildEstadoDiarioCsv(
+        [DateTime(2026, 9, 1)],
+        agrupar([
+          venta(numero: 'FA-001', fecha: d1, cliente: 'Juan', rnc: '00112345678'),
+        ]),
+      );
+      expect(csv.split('\n').first, contains('Cliente,RNC / Cedula,'));
+      expect(csv, contains('"=""00112345678"""'));
+    });
+
+    test('todas las filas tienen las mismas columnas', () {
+      final csv = buildEstadoDiarioCsv(
+        [DateTime(2026, 9, 1)],
+        agrupar([
+          venta(numero: 'FA-001', fecha: d1, rnc: '130000001'),
+          venta(numero: 'FA-002', fecha: d1),
+        ]),
+      );
+      final lineas = csv.trim().split('\n');
+      // Ningún campo de esta prueba lleva comas dentro.
+      final columnas = lineas.first.split(',').length;
+      for (final l in lineas) {
+        expect(l.split(',').length, columnas, reason: l);
+      }
     });
 
     test('sin ventas devuelve solo encabezado y total en cero', () {

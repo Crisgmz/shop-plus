@@ -1863,6 +1863,7 @@ class _DetailedSalesReport extends ConsumerWidget {
                   r.saleNumber,
                   r.ncf ?? '—',
                   r.clientName ?? 'Consumidor Final',
+                  r.clientDocumentNumber ?? '—',
                   r.cashierName ?? '—',
                   r.cashRegisterName ?? '—',
                   _statusLabel(r.status),
@@ -1884,6 +1885,7 @@ class _DetailedSalesReport extends ConsumerWidget {
           '#',
           'NCF',
           'Cliente',
+          'RNC / Cédula',
           'Cajero',
           'Caja',
           'Estado',
@@ -1907,7 +1909,7 @@ class _DetailedSalesReport extends ConsumerWidget {
                 table: ReportTable(
                   columns: columns,
                   rows: tableRows,
-                  numericColumns: const {7, 8, 9, 10},
+                  numericColumns: const {8, 9, 10, 11},
                 ),
                 totals: rows.isEmpty
                     ? null
@@ -1929,22 +1931,7 @@ class _DetailedSalesReport extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _SimpleTable(
-                columns: const [
-                  'Fecha',
-                  '#',
-                  'NCF',
-                  'Cliente',
-                  'Cajero',
-                  'Caja',
-                  'Estado',
-                  'Subtotal',
-                  'ITBIS',
-                  'Total',
-                  'Ganancia',
-                ],
-                rows: tableRows,
-              ),
+              _SimpleTable(columns: columns, rows: tableRows),
               if (rows.isNotEmpty) ...[
                 const Divider(),
                 _TotalsRow(items: {
