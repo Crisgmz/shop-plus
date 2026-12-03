@@ -64,25 +64,8 @@ class _SalesPageState extends ConsumerState<SalesPage> {
     ('export', 'Exportación'),
   ];
 
-  static const _defaultNcfSeries = {
-    'consumer_final': 'B02',
-    'fiscal_credit': 'B01',
-    'governmental': 'B15',
-    'special': 'B14',
-    'export': 'B16',
-  };
-
-  /// Serie que se muestra al lado del tipo de comprobante: la de la secuencia
-  /// que el checkout va a consumir (B02, o E32 si esa es la activa). Mientras
-  /// carga se muestra la serie tradicional; sin secuencia disponible, se avisa.
-  String _ncfSeriesLabel(String receiptType) {
-    final prefixes = ref.watch(activeNcfPrefixesProvider);
-    return prefixes.when(
-      data: (map) => map[receiptType] ?? 'sin secuencia',
-      loading: () => _defaultNcfSeries[receiptType] ?? '',
-      error: (_, _) => _defaultNcfSeries[receiptType] ?? '',
-    );
-  }
+  String _ncfSeriesLabel(String receiptType) =>
+      ncfSeriesLabel(ref.watch(activeNcfPrefixesProvider), receiptType);
 
   /// Una venta "sin comprobante" es una nota de venta no fiscal: no factura
   /// ITBIS. Espeja `v_line_tax_rate` del RPC de checkout, que es quien fija

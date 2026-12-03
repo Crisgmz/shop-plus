@@ -100,6 +100,30 @@ final activeNcfPrefixesProvider =
   }
 });
 
+/// Serie tradicional por tipo: la que se muestra mientras carga la activa.
+const _defaultNcfSeries = {
+  'consumer_final': 'B02',
+  'fiscal_credit': 'B01',
+  'governmental': 'B15',
+  'special': 'B14',
+  'export': 'B16',
+};
+
+/// Serie que se muestra al lado del tipo de comprobante: la de la secuencia
+/// que la venta va a consumir (B02, o E32 si esa es la activa). Mientras
+/// carga, la tradicional; sin secuencia disponible, se avisa. La usan el POS y
+/// la conversión de cotizaciones, que asignan el NCF con el mismo RPC.
+String ncfSeriesLabel(
+  AsyncValue<Map<String, String>> prefixes,
+  String receiptType,
+) {
+  return prefixes.when(
+    data: (map) => map[receiptType] ?? 'sin secuencia',
+    loading: () => _defaultNcfSeries[receiptType] ?? '',
+    error: (_, _) => _defaultNcfSeries[receiptType] ?? '',
+  );
+}
+
 /// Comprobante con el que arranca cada venta nueva del POS.
 ///
 /// Sale de Ajustes → Fiscal ("Tipo de comprobante por defecto",

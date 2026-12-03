@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/tokens.dart';
 import '../../../shared/formatters/formatters.dart';
+import '../../sales/presentation/sales_providers.dart'
+    show activeNcfPrefixesProvider, ncfSeriesLabel;
 
 /// Cómo se cobra la venta que sale de una cotización: al contado con un
 /// método de pago, o a crédito con un plazo en días.
@@ -25,17 +28,19 @@ class QuoteConversionChoice {
   final bool asCredit;
   final int? creditDueDays;
 
-  /// Comprobante de la venta: 'consumer_final' (B02), 'fiscal_credit' (B01),
-  /// 'governmental', 'special' o 'none' (sin comprobante).
+  /// Comprobante de la venta: 'consumer_final', 'fiscal_credit',
+  /// 'governmental', 'special' o 'none' (sin comprobante). La serie (B o E)
+  /// la elige `assign_next_ncf` al guardar, igual que en el POS.
   final String receiptType;
 }
 
-/// Comprobantes que se pueden emitir al convertir, con su nombre.
+/// Comprobantes que se pueden emitir al convertir, con su nombre. La serie
+/// se muestra aparte ([ncfSeriesLabel]): con e-CF activo es la E, no la B.
 const quoteReceiptTypes = <({String value, String label})>[
-  (value: 'consumer_final', label: 'Consumidor Final (B02)'),
-  (value: 'fiscal_credit', label: 'Crédito Fiscal (B01)'),
-  (value: 'governmental', label: 'Gubernamental (B15)'),
-  (value: 'special', label: 'Régimen Especial (B14)'),
+  (value: 'consumer_final', label: 'Consumidor Final'),
+  (value: 'fiscal_credit', label: 'Crédito Fiscal'),
+  (value: 'governmental', label: 'Gubernamental'),
+  (value: 'special', label: 'Régimen Especial'),
   (value: 'none', label: 'Sin comprobante'),
 ];
 
@@ -90,7 +95,7 @@ Future<QuoteConversionChoice?> showConvertPaymentDialog(
   );
 }
 
-class _ConvertPaymentDialog extends StatefulWidget {
+class _ConvertPaymentDialog extends ConsumerStatefulWidget {
   const _ConvertPaymentDialog({
     required this.quoteCode,
     required this.total,
@@ -108,10 +113,11 @@ class _ConvertPaymentDialog extends StatefulWidget {
   final String defaultReceiptType;
 
   @override
-  State<_ConvertPaymentDialog> createState() => _ConvertPaymentDialogState();
+  ConsumerState<_ConvertPaymentDialog> createState() =>
+      _ConvertPaymentDialogState();
 }
 
-class _ConvertPaymentDialogState extends State<_ConvertPaymentDialog> {
+class _ConvertPaymentDialogState extends ConsumerState<_ConvertPaymentDialog> {
   bool _asCredit = false;
   String _method = 'cash';
   // Antes toda cotización se convertía como Consumidor Final: gastaba un B02
@@ -146,6 +152,7 @@ class _ConvertPaymentDialogState extends State<_ConvertPaymentDialog> {
   @override
   Widget build(BuildContext context) {
     final due = creditDueDate(DateTime.now().toUtc(), _parsedDays);
+    final prefixes = ref.watch(activeNcfPrefixesProvider);
 
     return AlertDialog(
       title: const Text('Convertir a venta'),
@@ -168,7 +175,14 @@ class _ConvertPaymentDialogState extends State<_ConvertPaymentDialog> {
               ),
               items: [
                 for (final t in quoteReceiptTypes)
-                  DropdownMenuItem(value: t.value, child: Text(t.label)),
+                  DropdownMenuItem(
+                    value: t.value,
+                    child: Text(
+                      t.value == 'none'
+                          ? t.label
+                          : '${t.label} (${ncfSeriesLabel(prefixes, t.value)})',
+                    ),
+                  ),
               ],
               onChanged: (value) {
                 if (value != null) setState(() => _receiptType = value);
